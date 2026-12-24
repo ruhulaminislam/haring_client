@@ -26,6 +26,11 @@ export const auth = betterAuth({
         defaultValue: "student",
         input: false,
       },
+      isBlocked: {
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
     },
   },
   plugins: [jwt()],

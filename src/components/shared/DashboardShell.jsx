@@ -67,10 +67,16 @@ export default function DashboardShell({ role, children }) {
     if (isPending || !session?.user) return;
 
     const userRole = session.user.role || "student";
+
+    if (session.user.isBlocked && pathname !== `/dashboard/${role}`) {
+      router.replace("/unauthorized");
+      return;
+    }
+
     if (userRole !== role) {
       router.replace("/dashboard");
     }
-  }, [isPending, session, role, router]);
+  }, [isPending, session, role, router, pathname]);
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">

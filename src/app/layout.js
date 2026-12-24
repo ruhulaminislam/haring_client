@@ -3,6 +3,7 @@ import "./globals.css";
 
 
 import Navber from "../components/shared/Navber";
+import Footer from "../components/shared/Footer";
 import { Toaster } from "../components/ui/toast";
 
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }) {
       <body className="min-h-full flex flex-col">
         <Navber />
         {children}
+        <Footer />
           <Toaster  />
       </body>
     </html>

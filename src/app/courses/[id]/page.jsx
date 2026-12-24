@@ -250,6 +250,7 @@ function CourseDetailsContent() {
       if (
         !id ||
         isSessionPending ||
+        session?.user?.isBlocked ||
         session?.user?.role !== "student"
       ) {
         setEnrollment(null);
@@ -280,10 +281,11 @@ function CourseDetailsContent() {
     return () => {
       ignore = true;
     };
-  }, [id, isSessionPending, session?.user?.role]);
+  }, [id, isSessionPending, session?.user?.role, session?.user?.isBlocked]);
 
   const userRole = session?.user?.role;
-  const canEnroll = !userRole || userRole === "student";
+  const canEnroll =
+    !session?.user?.isBlocked && (!userRole || userRole === "student");
   const level = course?.level || "";
   const levelLabel = levelLabels[level] || level;
   const hasInstructor = Boolean(
