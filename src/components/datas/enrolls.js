@@ -20,3 +20,10 @@ export const getEnrollments = async () => {
   const response = await allauthFetch(api, "GET");
   return response;
 }
+
+// Get all enrollments with payment info (admin only)
+export const getAllEnrollments = async () => {
+  const api = `${process.env.NEXT_PUBLIC_SERVER_URL}/admin/enrollments`;
+  const response = await allauthFetch(api, "GET");
+  return response;
+}

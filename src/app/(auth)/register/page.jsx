@@ -22,11 +22,12 @@ import { toast } from "@/components/ui/toast";
 
 export default function RegisterForm() {
   
-
+     
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-
+  const { data: session } = authClient.useSession()
+  const role = session?.user?.role || "student"; // Default to "student" if role is undefined
   // Password validation
   const hasUppercase = /[A-Z]/.test(password);
   const hasLowercase = /[a-z]/.test(password);
@@ -59,7 +60,7 @@ export default function RegisterForm() {
             type: "success",
             description: "Registration successful. Please log in.",
           })
-            redirect("/login")
+            redirect(`/dashboard/${role}`);
         }
         if(error){
             toast.add({

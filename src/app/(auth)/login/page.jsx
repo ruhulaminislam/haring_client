@@ -18,7 +18,8 @@ export default function LoginForm() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-
+ const { data: session } = authClient.useSession()
+ const role = session?.user?.role || "student"; // Default to "student" if role is undefined
   const handleLogin = async (e) => {
   e.preventDefault();
 
@@ -40,7 +41,7 @@ export default function LoginForm() {
       type: "success",
       description: "Login successful.",
     });
-    redirect("/")
+    redirect(`/dashboard/${role}`)
   
   }
 
