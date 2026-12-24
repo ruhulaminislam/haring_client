@@ -37,5 +37,19 @@ export const getCourseById = async (id) => {
   return response;
 }
 
+// Update a course (instructor owner only)
+export const updateCourse = async (id, course) => {
+  const api = `${process.env.NEXT_PUBLIC_SERVER_URL}/courses/${id}`;
+  const response = await allauthFetch(api, "PATCH", course);
+  return response;
+}
+
+// Delete a course (admin only)
+export const deleteCourse = async (id) => {
+  const api = `${process.env.NEXT_PUBLIC_SERVER_URL}/courses/${id}`;
+  const response = await allauthFetch(api, "DELETE");
+  return response;
+}
+
 
 
