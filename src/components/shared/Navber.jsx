@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Profile } from "./Profile";
 
 
  const Navber = () => {
@@ -35,9 +36,7 @@ import Link from "next/link";
     </ul>
   </div>
   <div className="navbar-end">
-    <Link className="btn" href="/login">
-      Login
-    </Link>
+    <Profile  />
   </div>
 </div>
   )

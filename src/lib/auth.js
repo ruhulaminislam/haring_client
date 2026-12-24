@@ -18,5 +18,23 @@ export const auth = betterAuth({
       clientId: process.env.GOOGLE_CLIENT_ID, 
       clientSecret: process.env.GOOGLE_CLIENT_SECRET, 
     }, 
+     user: {
+    additionalFields: {
+      role: {
+        type: ["admin","instructor", "student"],
+        required: false,
+        defaultValue: "student",
+        input: false,
+      },
+      plugins: [jwt() ],
+     session: {
+      cookieCache:{
+        enabled:true,
+        strategy:"jwt",
+        maxAge: 60 * 60 * 24 * 7, // 7 days
+      }
+     },
+    },
+  },
   }, 
 });
