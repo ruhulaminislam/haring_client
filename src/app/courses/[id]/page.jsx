@@ -186,6 +186,8 @@ function CourseDetailsContent() {
   const [reloadKey, setReloadKey] = useState(0);
   const [enrollment, setEnrollment] = useState(null);
   const [isEnrollmentLoading, setIsEnrollmentLoading] = useState(true);
+  const { data: session, isPending: isSessionPending } =
+    authClient.useSession();
 
   useEffect(() => {
     let ignore = false;
@@ -245,7 +247,12 @@ function CourseDetailsContent() {
     const loadEnrollment = async () => {
       setIsEnrollmentLoading(true);
 
-      if (!id) {
+      if (
+        !id ||
+        isSessionPending ||
+        session?.user?.role !== "student"
+      ) {
+        setEnrollment(null);
         setIsEnrollmentLoading(false);
         return;
       }
@@ -273,8 +280,10 @@ function CourseDetailsContent() {
     return () => {
       ignore = true;
     };
-  }, [id]);
+  }, [id, isSessionPending, session?.user?.role]);
 
+  const userRole = session?.user?.role;
+  const canEnroll = !userRole || userRole === "student";
   const level = course?.level || "";
   const levelLabel = levelLabels[level] || level;
   const hasInstructor = Boolean(
@@ -554,9 +563,9 @@ function CourseDetailsContent() {
                       <BookOpen className="size-4" />
                       Back to My Learning
                     </Link>
-                  ) : isEnrollmentLoading ? (
+                  ) : isEnrollmentLoading || isSessionPending ? (
                     <Skeleton className="h-11 w-44 rounded-xl bg-white/15" />
-                  ) : (
+                  ) : canEnroll ? (
                     <Button
                       type="button"
                       size="lg"
@@ -568,7 +577,7 @@ function CourseDetailsContent() {
                         : "Enroll now"}
                       <ArrowRight className="size-4" />
                     </Button>
-                  )}
+                  ) : null}
 
                   <span className="inline-flex items-center gap-2 text-sm text-white/70">
                     <CreditCard className="size-4" />
@@ -881,9 +890,9 @@ function CourseDetailsContent() {
                       </div>
                     </dl>
 
-                    {isEnrollmentLoading ? (
+                    {isEnrollmentLoading || isSessionPending ? (
                       <Skeleton className="h-11 w-full rounded-xl" />
-                    ) : (
+                    ) : canEnroll ? (
                       <Button
                         type="button"
                         size="lg"
@@ -893,7 +902,7 @@ function CourseDetailsContent() {
                         Enroll Now
                         <ArrowRight className="size-4" />
                       </Button>
-                    )}
+                    ) : null}
 
                     <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
                       <ShieldCheck className="size-3.5 text-emerald-600" />
