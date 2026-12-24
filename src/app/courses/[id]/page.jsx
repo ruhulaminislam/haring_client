@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Clock,
   GraduationCap,
+  Loader2,
   Mail,
   RefreshCw,
   SearchX,
@@ -17,7 +18,11 @@ import {
   User,
 } from "lucide-react";
 
-import { getCourseById } from "@/components/datas/courses";
+import {
+  createCheckoutSession,
+  getCourseById,
+} from "@/components/datas/courses";
+import { authClient } from "@/lib/auth-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -136,6 +141,8 @@ function CourseDetailsContent() {
   const [error, setError] = useState("");
   const [isNotFound, setIsNotFound] = useState(false);
   const [isEnrollDialogOpen, setIsEnrollDialogOpen] = useState(false);
+  const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -195,6 +202,60 @@ function CourseDetailsContent() {
   const hasInstructor = Boolean(
     course?.instructorName || course?.instructorEmail
   );
+
+  const openEnrollDialog = () => {
+    setCheckoutError("");
+    setIsEnrollDialogOpen(true);
+  };
+
+  const handleContinueToEnrollment = async () => {
+    if (!course?._id || isCheckoutLoading) return;
+
+    setIsCheckoutLoading(true);
+    setCheckoutError("");
+
+    try {
+      const { data: currentSession } = await authClient.getSession();
+      const user = currentSession?.user;
+
+      if (!user) {
+        setCheckoutError(
+          "Please log in to your student account to continue."
+        );
+        setIsCheckoutLoading(false);
+        return;
+      }
+
+      if (user.role && user.role !== "student") {
+        setCheckoutError("Only student accounts can enroll in courses.");
+        setIsCheckoutLoading(false);
+        return;
+      }
+
+      const result = await createCheckoutSession(course._id);
+
+      if (result?.success === false) {
+        throw new Error(result.message || "Unable to start checkout");
+      }
+
+      const checkoutUrl = result?.data?.url || result?.url;
+
+      if (!checkoutUrl) {
+        throw new Error("Checkout URL was not returned");
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      if (err?.digest?.startsWith("NEXT_REDIRECT")) {
+        throw err;
+      }
+
+      setCheckoutError(
+        err?.message || "Unable to start checkout. Please try again."
+      );
+      setIsCheckoutLoading(false);
+    }
+  };
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
@@ -349,7 +410,7 @@ function CourseDetailsContent() {
                   type="button"
                   size="lg"
                   className="h-11 w-full rounded-xl bg-[#6D4AFF] px-4 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
-                  onClick={() => setIsEnrollDialogOpen(true)}
+                  onClick={openEnrollDialog}
                 >
                   Enroll Now
                   <ArrowRight className="size-4" />
@@ -388,7 +449,13 @@ function CourseDetailsContent() {
         </div>
       )}
 
-      <Dialog open={isEnrollDialogOpen} onOpenChange={setIsEnrollDialogOpen}>
+      <Dialog
+        open={isEnrollDialogOpen}
+        onOpenChange={(open) => {
+          setIsEnrollDialogOpen(open);
+          if (!open) setCheckoutError("");
+        }}
+      >
         <DialogContent className="gap-0 overflow-hidden rounded-2xl bg-card p-0 ring-1 ring-border sm:max-w-md">
           <div className="p-6">
             <DialogHeader className="items-center text-center">
@@ -412,16 +479,36 @@ function CourseDetailsContent() {
                 {course?.title}
               </p>
             </div>
+
+            {checkoutError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              >
+                {checkoutError}
+              </p>
+            )}
           </div>
 
           <DialogFooter className="m-0 flex flex-col gap-2 rounded-none border-t border-border bg-muted/30 p-4 sm:flex-col sm:justify-stretch">
             <Button
               type="button"
               size="lg"
+              disabled={isCheckoutLoading}
               className="h-11 w-full rounded-xl bg-[#6D4AFF] px-4 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
+              onClick={handleContinueToEnrollment}
             >
-              Continue to Enrollment
-              <ArrowRight className="size-4" />
+              {isCheckoutLoading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Redirecting to Stripe...
+                </>
+              ) : (
+                <>
+                  Continue to Enrollment
+                  <ArrowRight className="size-4" />
+                </>
+              )}
             </Button>
             <DialogClose
               render={
