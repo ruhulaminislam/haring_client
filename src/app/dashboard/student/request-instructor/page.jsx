@@ -17,7 +17,18 @@ import {
 import {
   getInstructorRequests,
   instructorRequests,
+  cancelInstructorRequest,
 } from "@/components/datas/requstinstructor";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +41,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const statusConfig = {
@@ -69,7 +81,14 @@ function formatDate(value) {
   }).format(date);
 }
 
-function RequestStatusCard({ request, onRequestAgain, isSubmitting }) {
+function RequestStatusCard({
+  request,
+  onRequestAgain,
+  onCancel,
+  isSubmitting,
+  isCancelling,
+}) {
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const status = String(
     request?.instructorRequest?.status ||
       request?.instructorRequestStatus ||
@@ -151,6 +170,21 @@ function RequestStatusCard({ request, onRequestAgain, isSubmitting }) {
           </Alert>
         )}
 
+        {status === "pending" && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsConfirmOpen(true)}
+              disabled={isCancelling}
+              className="h-11 rounded-xl px-5 text-sm font-semibold text-rose-600 ring-rose-500/30 hover:bg-rose-500/10 hover:text-rose-700"
+            >
+              <XCircle className="size-4" />
+              {isCancelling ? "Cancelling..." : "Cancel request"}
+            </Button>
+          </div>
+        )}
+
         {status === "rejected" && (
           <div>
             <Button
@@ -165,6 +199,34 @@ function RequestStatusCard({ request, onRequestAgain, isSubmitting }) {
           </div>
         )}
       </div>
+
+      <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel instructor request?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your pending instructor request will be withdrawn. You can
+              submit a new request at any time.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isCancelling}>
+              Keep request
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isCancelling}
+              onClick={async (event) => {
+                event.preventDefault();
+                await onCancel();
+                setIsConfirmOpen(false);
+              }}
+            >
+              {isCancelling ? "Cancelling..." : "Cancel request"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -186,6 +248,7 @@ export default function RequestInstructorPage() {
   const [request, setRequest] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -252,6 +315,34 @@ export default function RequestInstructorPage() {
     }
   }, []);
 
+  const handleCancel = useCallback(async () => {
+    setIsCancelling(true);
+
+    try {
+      const result = await cancelInstructorRequest();
+
+      if (result?.success === false) {
+        throw new Error(
+          result.message || "Failed to cancel instructor request"
+        );
+      }
+
+      setRequest(null);
+      toast.add({
+        type: "success",
+        description: "Instructor request cancelled.",
+      });
+    } catch (err) {
+      toast.add({
+        type: "error",
+        description:
+          err?.message || "Failed to cancel instructor request",
+      });
+    } finally {
+      setIsCancelling(false);
+    }
+  }, []);
+
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6">
       <div className="space-y-1">
@@ -287,7 +378,9 @@ export default function RequestInstructorPage() {
         <RequestStatusCard
           request={request}
           onRequestAgain={handleSubmit}
+          onCancel={handleCancel}
           isSubmitting={isSubmitting}
+          isCancelling={isCancelling}
         />
       ) : (
         <Empty className="rounded-[1.75rem] border border-dashed border-border bg-card/50">
