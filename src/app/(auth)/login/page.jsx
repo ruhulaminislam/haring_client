@@ -57,10 +57,11 @@ export default function LoginForm() {
 const GooglesignIn = async () => {
   
 
-  await authClient.signIn.social({
+  const data = await authClient.signIn.social({
     provider: "google",
-    callbackURL: safeRedirect,
+    callbackURL: `/dashboard/${role}`
   });
+  console.log(data);
 };
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
