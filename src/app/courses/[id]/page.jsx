@@ -8,30 +8,32 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  CalendarDays,
+  Check,
+  CheckCircle2,
   Clock,
+  CreditCard,
   GraduationCap,
+  Layers,
   Loader2,
   Mail,
+  Play,
   RefreshCw,
   SearchX,
+  ShieldCheck,
   Tag,
   User,
 } from "lucide-react";
- 
+
+import { getCourseById } from "@/components/datas/courses";
 import {
- 
-  getCourseById,
-} from "@/components/datas/courses";
+  createCheckoutSession,
+  getEnrollments,
+} from "@/components/datas/enrolls";
 import { authClient } from "@/lib/auth-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -52,13 +54,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
-import { createCheckoutSession } from "@/components/datas/enrolls";
-
-const levelStyles = {
-  beginner: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/20",
-  intermediate: "bg-amber-500/15 text-amber-700 ring-amber-500/20",
-  advanced: "bg-rose-500/15 text-rose-700 ring-rose-500/20",
-};
 
 const levelLabels = {
   beginner: "Beginner",
@@ -84,31 +79,75 @@ function formatPrice(value) {
   }).format(price);
 }
 
+function formatDate(value) {
+  if (!value) return null;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatStatus(value) {
+  if (!value) return "";
+  return String(value)
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function getEnrollmentState(enrollment) {
+  const rawStatus = String(enrollment?.status || "").toLowerCase();
+
+  if (["paid", "completed", "active", "succeeded"].includes(rawStatus)) {
+    return {
+      key: "active",
+      label: rawStatus === "completed" ? "Course completed" : "Active learning",
+      isActive: true,
+      chip: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/25",
+    };
+  }
+
+  if (["pending", "processing"].includes(rawStatus)) {
+    return {
+      key: "pending",
+      label: "Payment pending",
+      isActive: false,
+      chip: "bg-amber-500/10 text-amber-700 ring-amber-500/25",
+    };
+  }
+
+  if (["failed", "canceled", "cancelled"].includes(rawStatus)) {
+    return {
+      key: "issue",
+      label: "Enrollment not active",
+      isActive: false,
+      chip: "bg-rose-500/10 text-rose-700 ring-rose-500/25",
+    };
+  }
+
+  return {
+    key: "other",
+    label: enrollment?.status ? formatStatus(enrollment.status) : "Enrolled",
+    isActive: false,
+    chip: "bg-muted text-foreground ring-border",
+  };
+}
+
 function CourseDetailsSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-      <div className="space-y-6">
-        <Skeleton className="aspect-video w-full rounded-2xl" />
-        <div className="flex gap-2">
-          <Skeleton className="h-6 w-28 rounded-full" />
-          <Skeleton className="h-6 w-24 rounded-full" />
+    <div className="space-y-6">
+      <Skeleton className="h-72 w-full rounded-[2rem]" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <div className="space-y-6">
+          <Skeleton className="h-56 w-full rounded-3xl" />
+          <Skeleton className="h-32 w-full rounded-3xl" />
         </div>
-        <div className="space-y-3">
-          <Skeleton className="h-9 w-3/4" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
+        <Skeleton className="h-80 w-full rounded-3xl" />
       </div>
-
-      <div className="space-y-4 rounded-2xl bg-card p-5 ring-1 ring-border">
-        <Skeleton className="h-3 w-14" />
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-14 w-full rounded-xl" />
-        <Skeleton className="h-14 w-full rounded-xl" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-      </div>
-
       <span className="sr-only">Loading course details...</span>
     </div>
   );
@@ -116,7 +155,7 @@ function CourseDetailsSkeleton() {
 
 function CourseDetailsLoading() {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-6">
         <Skeleton className="h-4 w-32" />
       </div>
@@ -145,6 +184,8 @@ function CourseDetailsContent() {
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [enrollment, setEnrollment] = useState(null);
+  const [isEnrollmentLoading, setIsEnrollmentLoading] = useState(true);
 
   useEffect(() => {
     let ignore = false;
@@ -198,11 +239,108 @@ function CourseDetailsContent() {
     };
   }, [id, reloadKey]);
 
+  useEffect(() => {
+    let ignore = false;
+
+    const loadEnrollment = async () => {
+      setIsEnrollmentLoading(true);
+
+      if (!id) {
+        setIsEnrollmentLoading(false);
+        return;
+      }
+
+      try {
+        const result = await getEnrollments();
+
+        if (ignore) return;
+
+        const list = Array.isArray(result?.data) ? result.data : [];
+        const match = list.find(
+          (item) => String(item?.courseId || "") === String(id)
+        );
+
+        setEnrollment(match || null);
+      } catch {
+        if (!ignore) setEnrollment(null);
+      } finally {
+        if (!ignore) setIsEnrollmentLoading(false);
+      }
+    };
+
+    loadEnrollment();
+
+    return () => {
+      ignore = true;
+    };
+  }, [id]);
+
   const level = course?.level || "";
   const levelLabel = levelLabels[level] || level;
   const hasInstructor = Boolean(
     course?.instructorName || course?.instructorEmail
   );
+  const enrollmentState = getEnrollmentState(enrollment);
+  const hasEnrollment = Boolean(enrollment);
+  const formattedPrice = formatPrice(course?.price);
+
+  const enrollmentAmount = formatPrice(enrollment?.amount);
+  const enrolledOn = formatDate(
+    enrollment?.createdAt ||
+      enrollment?.payment?.paidAt ||
+      enrollment?.updatedAt
+  );
+  const paidOn = formatDate(enrollment?.payment?.paidAt);
+  const paymentStatus = enrollment?.payment?.status
+    ? formatStatus(enrollment.payment.status)
+    : null;
+  const paymentConfirmed =
+    enrollmentState.key === "active" ||
+    ["paid", "succeeded", "completed"].includes(
+      String(enrollment?.payment?.status || "").toLowerCase()
+    );
+
+  const instructorInitials = String(
+    course?.instructorName || course?.instructorEmail || "I"
+  )
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+
+  const learningSteps = enrollment
+    ? [
+        {
+          title: "Enrollment started",
+          detail: enrolledOn ? `Started on ${enrolledOn}` : "Enrollment created",
+          done: true,
+          failed: false,
+        },
+        {
+          title: "Payment",
+          detail: paymentConfirmed
+            ? [enrollmentAmount, paidOn ? `Paid on ${paidOn}` : paymentStatus]
+                .filter(Boolean)
+                .join(" · ") || "Payment confirmed"
+            : paymentStatus
+              ? `Payment ${paymentStatus}`
+              : "Payment not confirmed yet",
+          done: paymentConfirmed,
+          failed: enrollmentState.key === "issue",
+        },
+        {
+          title: "Course access",
+          detail: enrollmentState.isActive
+            ? "Active — your course is ready to open"
+            : enrollmentState.key === "pending"
+              ? "Waiting for payment confirmation"
+              : "Access is not active yet",
+          done: enrollmentState.isActive,
+          failed: false,
+        },
+      ]
+    : [];
 
   const openEnrollDialog = () => {
     setCheckoutError("");
@@ -259,8 +397,8 @@ function CourseDetailsContent() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-6">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/courses"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -268,6 +406,16 @@ function CourseDetailsContent() {
           <ArrowLeft className="size-4" />
           Back to courses
         </Link>
+
+        {hasEnrollment && (
+          <Link
+            href="/dashboard/student/enrollments"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6D4AFF] transition-colors hover:text-[#5A3BD9]"
+          >
+            My Learning
+            <ArrowRight className="size-4" />
+          </Link>
+        )}
       </div>
 
       {isLoading && <CourseDetailsSkeleton />}
@@ -298,7 +446,7 @@ function CourseDetailsContent() {
       )}
 
       {!isLoading && !error && isNotFound && (
-        <Empty className="rounded-2xl border border-dashed border-border bg-card/50 py-14">
+        <Empty className="rounded-3xl border border-dashed border-border bg-card/50 py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <SearchX className="size-4" />
@@ -321,132 +469,451 @@ function CourseDetailsContent() {
       )}
 
       {!isLoading && !error && !isNotFound && course && (
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
-          <div className="space-y-6">
-            <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-border">
-              {course.thumbnail ? (
-                <Image
-                  width={1200}
-                  height={675}
-                  src={course.thumbnail}
-                  alt={course.title}
-                  className="aspect-video w-full object-cover"
-                />
-              ) : (
-                <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-[#6D4AFF]/20 via-muted to-muted text-sm text-muted-foreground">
-                  No thumbnail
-                </div>
-              )}
-            </div>
+        <div className="space-y-6">
+          <section className="relative overflow-hidden rounded-[2rem] bg-[#1E1245] p-6 text-white sm:p-8 lg:p-10">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-35"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.22) 1px, transparent 0)",
+                backgroundSize: "22px 22px",
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-28 -left-16 size-72 rounded-full bg-[#6D4AFF] opacity-50 blur-3xl"
+            />
 
-            <div className="flex flex-wrap items-center gap-2">
-              {course.category && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6D4AFF]/10 px-3 py-1 text-xs font-medium text-[#6D4AFF]">
-                  <Tag className="size-3.5" />
-                  {course.category}
-                </span>
-              )}
-
-              {course.level && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "border-0 ring-1",
-                    levelStyles[level] ||
-                      "bg-muted text-foreground ring-border"
+            <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {course.category && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-sm">
+                      <Tag className="size-3.5" />
+                      {course.category}
+                    </span>
                   )}
-                >
-                  <GraduationCap className="size-3.5" />
-                  {levelLabel}
-                </Badge>
-              )}
-            </div>
 
-            <div>
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                {course.title}
-              </h1>
-              <h2 className="mt-6 text-base font-semibold">About this course</h2>
-              <p className="mt-2 whitespace-pre-line text-base leading-relaxed text-muted-foreground">
-                {course.description}
-              </p>
-            </div>
-          </div>
+                  {level && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-sm">
+                      <GraduationCap className="size-3.5" />
+                      {levelLabel}
+                    </span>
+                  )}
 
-          <aside className="space-y-6 lg:sticky lg:top-6">
-            <Card className="rounded-2xl bg-card pt-0 ring-1 ring-border">
-              <div className="border-b bg-muted/40 p-5">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  Price
-                </p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight">
-                  {formatPrice(course.price)}
-                </p>
+                  {hasEnrollment && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-medium text-emerald-100 ring-1 ring-emerald-300/30 backdrop-blur-sm">
+                      <CheckCircle2 className="size-3.5" />
+                      {enrollmentState.label}
+                    </span>
+                  )}
+                </div>
+
+                <h1 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                  {course.title}
+                </h1>
+
+                {course.description && (
+                  <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-white/70 sm:text-base">
+                    {course.description}
+                  </p>
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/75">
+                  {course.instructorName && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <User className="size-4" />
+                      {course.instructorName}
+                    </span>
+                  )}
+                  {course.duration && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="size-4" />
+                      {course.duration}
+                    </span>
+                  )}
+                  {course.level && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Layers className="size-4" />
+                      {levelLabel}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  {hasEnrollment ? (
+                    <Link
+                      href="/dashboard/student/enrollments"
+                      className={buttonVariants({
+                        size: "lg",
+                        className:
+                          "h-11 rounded-xl bg-white px-5 text-sm font-semibold text-[#1E1245] hover:bg-white/90",
+                      })}
+                    >
+                      <BookOpen className="size-4" />
+                      Back to My Learning
+                    </Link>
+                  ) : isEnrollmentLoading ? (
+                    <Skeleton className="h-11 w-44 rounded-xl bg-white/15" />
+                  ) : (
+                    <Button
+                      type="button"
+                      size="lg"
+                      className="h-11 rounded-xl bg-[#6D4AFF] px-5 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
+                      onClick={openEnrollDialog}
+                    >
+                      {enrollmentState.key === "pending"
+                        ? "Complete enrollment"
+                        : "Enroll now"}
+                      <ArrowRight className="size-4" />
+                    </Button>
+                  )}
+
+                  <span className="inline-flex items-center gap-2 text-sm text-white/70">
+                    <CreditCard className="size-4" />
+                    {formattedPrice === "Free"
+                      ? "Free course"
+                      : `${formattedPrice} one-time`}
+                  </span>
+                </div>
               </div>
 
-              <CardContent className="space-y-5 p-5">
-                <dl className="grid grid-cols-1 gap-3 text-sm">
-                  <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-3">
-                    <Clock className="size-4 shrink-0 text-[#6D4AFF]" />
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Duration</dt>
-                      <dd className="mt-0.5 font-medium">
-                        {course.duration || "—"}
-                      </dd>
+              <div className="relative">
+                <div className="overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 shadow-2xl shadow-black/30">
+                  {course.thumbnail ? (
+                    <Image
+                      width={1200}
+                      height={675}
+                      src={course.thumbnail}
+                      alt={course.title}
+                      className="aspect-video w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-[#6D4AFF]/45 via-white/10 to-transparent text-sm text-white/60">
+                      <BookOpen className="size-10 opacity-60" />
                     </div>
+                  )}
+                </div>
+                {hasEnrollment && (
+                  <div className="absolute -bottom-4 left-4 inline-flex items-center gap-2 rounded-xl bg-card px-3.5 py-2.5 text-xs font-medium text-foreground shadow-lg ring-1 ring-border">
+                    <span
+                      className={cn(
+                        "inline-flex size-6 items-center justify-center rounded-full",
+                        enrollmentState.isActive
+                          ? "bg-emerald-500/15 text-emerald-600"
+                          : enrollmentState.key === "pending"
+                            ? "bg-amber-500/15 text-amber-600"
+                            : "bg-rose-500/15 text-rose-600"
+                      )}
+                    >
+                      {enrollmentState.isActive ? (
+                        <Play className="size-3 fill-current" />
+                      ) : (
+                        <Clock className="size-3.5" />
+                      )}
+                    </span>
+                    {enrollmentState.isActive
+                      ? "Course access is active"
+                      : enrollmentState.label}
                   </div>
+                )}
+              </div>
+            </div>
+          </section>
 
-                  <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-3">
-                    <GraduationCap className="size-4 shrink-0 text-[#6D4AFF]" />
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Level</dt>
-                      <dd className="mt-0.5 font-medium">
-                        {levelLabel || "—"}
-                      </dd>
-                    </div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start">
+            <div className="space-y-6">
+              <section className="rounded-3xl bg-card p-5 ring-1 ring-border sm:p-6">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[#6D4AFF]/10 text-[#6D4AFF]">
+                    <BookOpen className="size-4" />
+                  </span>
+                  <h2 className="text-base font-semibold tracking-tight">
+                    Course overview
+                  </h2>
+                </div>
+                <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-muted-foreground sm:text-base">
+                  {course.description || "No description provided for this course."}
+                </p>
+              </section>
+
+              <section className="rounded-3xl bg-card p-5 ring-1 ring-border sm:p-6">
+                <h2 className="text-base font-semibold tracking-tight">
+                  Course at a glance
+                </h2>
+                <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="rounded-2xl bg-muted/60 p-3.5">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Clock className="size-3.5 text-[#6D4AFF]" />
+                      Duration
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold">
+                      {course.duration || "—"}
+                    </dd>
+                  </div>
+                  <div className="rounded-2xl bg-muted/60 p-3.5">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <GraduationCap className="size-3.5 text-[#6D4AFF]" />
+                      Level
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold">
+                      {levelLabel || "—"}
+                    </dd>
+                  </div>
+                  <div className="rounded-2xl bg-muted/60 p-3.5">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Tag className="size-3.5 text-[#6D4AFF]" />
+                      Category
+                    </dt>
+                    <dd className="mt-1 truncate text-sm font-semibold">
+                      {course.category || "—"}
+                    </dd>
+                  </div>
+                  <div className="rounded-2xl bg-muted/60 p-3.5">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CreditCard className="size-3.5 text-[#6D4AFF]" />
+                      Price
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold">
+                      {formattedPrice}
+                    </dd>
                   </div>
                 </dl>
+              </section>
 
-                <Button
-                  type="button"
-                  size="lg"
-                  className="h-11 w-full rounded-xl bg-[#6D4AFF] px-4 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
-                  onClick={openEnrollDialog}
-                >
-                  Enroll Now
-                  <ArrowRight className="size-4" />
-                </Button>
-              </CardContent>
-            </Card>
-
-            {hasInstructor && (
-              <Card className="rounded-2xl bg-card ring-1 ring-border">
-                <CardHeader>
-                  <CardTitle className="text-sm font-semibold">
+              {hasInstructor && (
+                <section className="rounded-3xl bg-card p-5 ring-1 ring-border sm:p-6">
+                  <h2 className="text-base font-semibold tracking-tight">
                     Instructor
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex items-start gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6D4AFF]/10 text-[#6D4AFF]">
-                    <User className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    {course.instructorName && (
-                      <p className="font-medium">{course.instructorName}</p>
-                    )}
-                    {course.instructorEmail && (
-                      <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <Mail className="size-3.5 shrink-0" />
-                        <span className="truncate">
-                          {course.instructorEmail}
-                        </span>
+                  </h2>
+                  <div className="mt-4 flex flex-wrap items-center gap-4">
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#6D4AFF]/10 text-sm font-semibold text-[#6D4AFF] ring-1 ring-[#6D4AFF]/15">
+                      {instructorInitials || (
+                        <User className="size-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      {course.instructorName && (
+                        <p className="font-semibold">{course.instructorName}</p>
+                      )}
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Course instructor
                       </p>
-                    )}
+                      {course.instructorEmail && (
+                        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <Mail className="size-3.5 shrink-0" />
+                          <span className="truncate">
+                            {course.instructorEmail}
+                          </span>
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            )}
-          </aside>
+                </section>
+              )}
+            </div>
+
+            <aside className="space-y-6 lg:sticky lg:top-6">
+              {hasEnrollment ? (
+                <section className="overflow-hidden rounded-3xl bg-card ring-1 ring-border">
+                  <div className="relative overflow-hidden bg-gradient-to-br from-[#6D4AFF]/15 via-card to-card p-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-[#6D4AFF] uppercase">
+                        <Play className="size-3.5 fill-current" />
+                        Learning dashboard
+                      </p>
+                      <CheckCircle2 className="size-5 text-emerald-600" />
+                    </div>
+                    <h2 className="mt-2 text-xl font-semibold tracking-tight">
+                      {enrollmentState.isActive
+                        ? "You're enrolled"
+                        : enrollmentState.label}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {enrollmentState.isActive
+                        ? "Your enrollment is confirmed and course access is active."
+                        : "Your enrollment is recorded. Check the status below."}
+                    </p>
+                    <span
+                      className={cn(
+                        "mt-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1",
+                        enrollmentState.chip
+                      )}
+                    >
+                      <span className="size-1.5 rounded-full bg-current" />
+                      {enrollmentState.label}
+                    </span>
+                  </div>
+
+                  <div className="p-5">
+                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                      Learning path
+                    </p>
+                    <ol className="mt-4 space-y-0">
+                      {learningSteps.map((step, index) => {
+                        const isLast = index === learningSteps.length - 1;
+
+                        return (
+                          <li key={step.title} className="relative flex gap-3 pb-5 last:pb-0">
+                            {!isLast && (
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  "absolute top-6 left-[11px] h-[calc(100%-24px)] w-px",
+                                  step.done ? "bg-[#6D4AFF]/30" : "bg-border"
+                                )}
+                              />
+                            )}
+                            <span
+                              className={cn(
+                                "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full ring-1",
+                                step.failed
+                                  ? "bg-rose-500/10 text-rose-600 ring-rose-500/25"
+                                  : step.done
+                                    ? "bg-[#6D4AFF] text-white ring-[#6D4AFF]"
+                                    : "bg-muted text-muted-foreground ring-border"
+                              )}
+                            >
+                              {step.done ? (
+                                <Check className="size-3.5" />
+                              ) : step.failed ? (
+                                <AlertCircle className="size-3.5" />
+                              ) : (
+                                <span className="size-1.5 rounded-full bg-current" />
+                              )}
+                            </span>
+                            <div className="min-w-0 pt-0.5">
+                              <p className="text-sm font-medium">
+                                {step.title}
+                              </p>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {step.detail}
+                              </p>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+
+                    <dl className="mt-5 space-y-2 rounded-2xl bg-muted/60 p-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Enrolled on</dt>
+                        <dd className="font-medium">
+                          {enrolledOn || "Not available"}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Amount</dt>
+                        <dd className="font-medium">
+                          {enrollmentAmount || "—"}
+                        </dd>
+                      </div>
+                      {paymentStatus && (
+                        <div className="flex items-center justify-between gap-3">
+                          <dt className="text-muted-foreground">Payment</dt>
+                          <dd className="font-medium">{paymentStatus}</dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    <div className="mt-5 flex flex-col gap-2">
+                      {!enrollmentState.isActive && (
+                        <Button
+                          type="button"
+                          size="lg"
+                          className="h-11 w-full rounded-xl bg-[#6D4AFF] px-4 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
+                          onClick={openEnrollDialog}
+                        >
+                          <CreditCard className="size-4" />
+                          Complete enrollment
+                        </Button>
+                      )}
+                      <Link
+                        href="/dashboard/student/enrollments"
+                        className={buttonVariants({
+                          variant: "outline",
+                          size: "lg",
+                          className:
+                            "h-11 w-full rounded-xl text-sm font-medium",
+                        })}
+                      >
+                        <BookOpen className="size-4" />
+                        Back to My Learning
+                      </Link>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <section className="overflow-hidden rounded-3xl bg-card ring-1 ring-border">
+                  <div className="relative overflow-hidden bg-gradient-to-br from-[#6D4AFF]/15 via-card to-card p-5">
+                    <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-[#6D4AFF] uppercase">
+                      <GraduationCap className="size-3.5" />
+                      Enrollment
+                    </p>
+                    <p className="mt-2 text-3xl font-semibold tracking-tight">
+                      {formattedPrice}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      One-time payment for full course access.
+                    </p>
+                  </div>
+
+                  <div className="space-y-5 p-5">
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-2xl bg-muted/60 p-3">
+                        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Clock className="size-3.5 text-[#6D4AFF]" />
+                          Duration
+                        </dt>
+                        <dd className="mt-1 font-medium">
+                          {course.duration || "—"}
+                        </dd>
+                      </div>
+                      <div className="rounded-2xl bg-muted/60 p-3">
+                        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <GraduationCap className="size-3.5 text-[#6D4AFF]" />
+                          Level
+                        </dt>
+                        <dd className="mt-1 font-medium">
+                          {levelLabel || "—"}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {isEnrollmentLoading ? (
+                      <Skeleton className="h-11 w-full rounded-xl" />
+                    ) : (
+                      <Button
+                        type="button"
+                        size="lg"
+                        className="h-11 w-full rounded-xl bg-[#6D4AFF] px-4 text-sm font-semibold text-white hover:bg-[#5A3BD9]"
+                        onClick={openEnrollDialog}
+                      >
+                        Enroll Now
+                        <ArrowRight className="size-4" />
+                      </Button>
+                    )}
+
+                    <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+                      <ShieldCheck className="size-3.5 text-emerald-600" />
+                      Secure checkout powered by Stripe
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              <section className="rounded-3xl bg-muted/50 p-5 ring-1 ring-border">
+                <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <CalendarDays className="size-3.5" />
+                  Course added
+                </p>
+                <p className="mt-1.5 text-sm font-medium">
+                  {formatDate(course.createdAt) || "Not available"}
+                </p>
+              </section>
+            </aside>
+          </div>
         </div>
       )}
 

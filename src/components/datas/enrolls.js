@@ -13,3 +13,10 @@ export const verifyCheckoutSession = async (sessionId) => {
   const response = await allauthFetch(api, "POST", { sessionId });
   return response;
 }
+
+// Get all enrollments for the logged-in user (student login required)
+export const getEnrollments = async () => {
+  const api = `${process.env.NEXT_PUBLIC_SERVER_URL}/enrollments`;
+  const response = await allauthFetch(api, "GET");
+  return response;
+}
