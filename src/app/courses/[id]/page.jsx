@@ -17,9 +17,9 @@ import {
   Tag,
   User,
 } from "lucide-react";
-
+ 
 import {
-  createCheckoutSession,
+ 
   getCourseById,
 } from "@/components/datas/courses";
 import { authClient } from "@/lib/auth-client";
@@ -52,6 +52,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
+import { createCheckoutSession } from "@/components/datas/enrolls";
 
 const levelStyles = {
   beginner: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/20",
