@@ -27,3 +27,10 @@ export const getAllEnrollments = async () => {
   const response = await allauthFetch(api, "GET");
   return response;
 }
+
+// Get students enrolled in the logged-in instructor's courses (instructor only)
+export const getInstructorStudents = async () => {
+  const api = `${process.env.NEXT_PUBLIC_SERVER_URL}/instructor/students`;
+  const response = await allauthFetch(api, "GET");
+  return response;
+}

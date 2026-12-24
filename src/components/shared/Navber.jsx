@@ -7,10 +7,10 @@ import { Profile } from "./Profile";
   const links = [
     { name: "Home", href: "/" },
     { name: "Courses", href: "/courses" },
-    { name: "Contact", href: "/contact" },
+    
   ];
   return (
-    <div className="navbar bg-base-100 shadow-sm">
+    <div className="navbar bg-base-100 px-4 shadow-sm sm:px-6 lg:px-8">
   <div className="navbar-start">
     <div className="dropdown">
       <div tabIndex={0} role="button" className="btn btn-ghost lg:hidden">
@@ -24,7 +24,7 @@ import { Profile } from "./Profile";
         ))}</li>
       </ul>
     </div>
-    <a className="btn btn-ghost text-xl">daisyUI</a>
+    <Link href="/" className="btn btn-ghost text-xl">CourseHub</Link>
   </div>
   <div className="navbar-center hidden lg:flex">
     <ul className="menu menu-horizontal px-1">
