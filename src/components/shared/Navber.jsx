@@ -6,7 +6,7 @@ import { Profile } from "./Profile";
 
   const links = [
     { name: "Home", href: "/" },
-    { name: "About", href: "/about" },
+    { name: "Courses", href: "/courses" },
     { name: "Contact", href: "/contact" },
   ];
   return (
